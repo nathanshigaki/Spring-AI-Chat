@@ -1,177 +1,185 @@
-# 💰 Smart Budgeting API - Assistente Financeiro com Spring AI
+# Smart Budgeting API — Assistente Financeiro com Spring AI
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://www.oracle.com/java/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.5-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.0--M4-blue.svg)](https://docs.spring.io/spring-ai/reference/index.html)
-[![Groq](https://img.shields.io/badge/Groq-Whisper%20%2B%20Llama%203.3-purple.svg)](https://groq.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b%20%2B%20Whisper%20v3-purple.svg)](https://groq.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-Projeto desenvolvido como parte do Desafio de Projeto da Trilha **Spring Boot** da **Digital Innovation One (DIO)**. O projeto evolui o módulo base `05-spring-ai`, elevando a aplicação para um nível corporativo completo, fundamentado em **Clean Architecture** e **Domain-Driven Design (DDD)**, com inteligência artificial multimodal, comando de **voz direto em tempo real** e execução de funções de negócio reais (*Tool Calling*).
-
----
-
-## 1. O que o Projeto Faz
-
-A **Smart Budgeting API** é um assistente financeiro pessoal inteligente que permite ao usuário gerenciar suas finanças (receitas e despesas) falando diretamente pelo microfone ou digitando em uma interface web interativa.
-
-### Fluxo de Execução Inteligente (Voz Direta em Tempo Real):
-1. **Fale Diretamente:** O usuário acessa a aplicação web (`http://localhost:8080`), clica no botão de microfone e fala naturalmente (ex.: *"Gastei 45 reais na farmácia comprando remédios"*). Não é necessário gravar ou enviar arquivos de áudio manualmente!
-2. **Compreensão e Orquestração (LLM):** O modelo **Llama 3.3 70B** analisa a intenção, identifica se é uma receita ou despesa, infere a categoria adequada e decide qual função da aplicação deve ser acionada.
-3. **Execução de Função Real (Tool Calling):** A IA não inventa dados; ela executa casos de uso reais da aplicação (`@Tool`) para persistir, consultar balanços ou realizar estornos no banco de dados MySQL.
-4. **Memória de Conversação Persistente no MySQL:** O assistente retém o histórico da sessão gravado em banco de dados (`chat_messages`), permitindo perguntas encadeadas (ex.: *"Quanto me resta de saldo agora?"*).
-5. **Resposta em Tempo Real:** O assistente exibe a confirmação textual na tela, atualiza o saldo, os gráficos analíticos e as métricas instantaneamente, com uma experiência limpa e sem ruídos sonoros desnecessários.
+API REST e dashboard web de gestão financeira pessoal construídos em **Java 25**, **Spring Boot 4** e **Spring AI 2.0**, estruturados em **Clean Architecture** e **Domain-Driven Design (DDD)**. A aplicação interpreta comandos de **voz** e **texto** em linguagem natural e executa operações determinísticas de negócio via **Tool Calling (`@Tool`)** com memória conversacional persistida em **MySQL 9**.
 
 ---
 
-## 2. Tecnologias Utilizadas
+## Visão Geral e Fluxo
 
-* **Linguagem & Plataforma:** Java 25 (LTS)
-* **Framework Principal:** Spring Boot 4
-* **Inteligência Artificial:** 
-  * **Spring AI (2.0.0-M4):** `ChatClient`, `TranscriptionModel`, `MessageChatMemoryAdvisor` e `@Tool`
-  * **Groq Cloud API:** Whisper Large v3 (áudio) e Llama 3.3 70B Versatile (raciocínio e tool calling) — **100% gratuito**
-* **Persistência de Dados:** Spring Data JPA & Hibernate
-* **Banco de Dados:** MySQL 9 em container Docker
-* **Interface & Voz:** Web Speech API nativa (captura de voz sem arquivos e síntese de voz em português)
-* **Documentação Interativa:** SpringDoc OpenAPI 3 / Swagger UI
-* **Testes Automatizados:** JUnit 5, Mockito e Spring Boot Test
-* **Build & Automação:** Gradle 9.4
+1. **Entrada multimodal:** o usuário fala pelo microfone na interface web (`MediaRecorder` -> `POST /api/v1/assistant/voice`), envia um arquivo de áudio (`POST /api/v1/assistant/audio`) ou digita no chat (`POST /api/v1/assistant/chat`).
+2. **Transcrição e interpretação:** áudios são transcritos em português com **Whisper Large v3** via Groq e interpretados pelo modelo **`openai/gpt-oss-120b`** (`temperature=0.1`).
+3. **Execução determinística (`@Tool`):** o LLM não inventa valores nem calcula saldos no texto; ele aciona casos de uso reais da camada de aplicação para registrar, listar, consolidar balanço ou estornar transações no MySQL.
+4. **Memória persistente:** o contexto da conversa (`conversationId`) é mantido por janela de 20 mensagens via `MessageWindowChatMemory` respaldado por `JpaChatMemoryRepository` na tabela `chat_messages`.
+5. **Visualização em tempo real:** o dashboard exibe saldo líquido, receitas, despesas, histórico recente e gráficos interativos (Chart.js).
 
 ---
 
-## 3. Melhorias Implementadas em Relação ao Projeto Base
+## Arquitetura em Camadas
 
-Partindo do projeto inicial do expert Poiani, as seguintes melhorias foram desenhadas e implementadas:
+O domínio (`dio.budgeting.domain`) permanece isolado de Spring, JPA e SDKs de IA; todas as dependências apontam de `infrastructure` para `application` e `domain`. O detalhamento completo de pacotes, invariantes e fluxos está em [docs/arquitetura.md](./docs/arquitetura.md).
 
-| Aspecto | Projeto Base DIO | Nossa Versão Evoluída ("Outro Nível") |
+```mermaid
+flowchart TD
+    subgraph Infrastructure ["Infraestrutura"]
+        UI["Dashboard Web + Chart.js"] --> AC["AssistantController (/api/v1/assistant)"]
+        UI --> TC["TransactionController (/api/v1/transactions)"]
+        SW["SpringDoc OpenAPI 3 / Swagger UI"]
+        JPA_TX["JpaTransactionRepository"] --> DB[("MySQL 9.6")]
+        JPA_MEM["JpaChatMemoryRepository"] --> DB
+        AC --> STT["Groq Whisper Large v3"]
+        AC --> LLM["Groq openai/gpt-oss-120b"]
+        AC --> JPA_MEM
+    end
+
+    subgraph Application ["Aplicação (@Tool Use Cases)"]
+        UC["Register · List · GetFinancialSummary · Delete"]
+    end
+
+    subgraph Domain ["Domínio Puro (DDD)"]
+        MODEL["Transaction · TransactionId · Category · TransactionType"]
+        PORT["TransactionRepository (Interface)"]
+    end
+
+    TC --> UC
+    LLM -.->|"@Tool"| UC
+    UC --> MODEL
+    UC --> PORT
+    JPA_TX -.->|Implementa| PORT
+```
+
+---
+
+## Decisões Arquiteturais e Trade-offs
+
+| Decisão | Motivação Técnica |
+| :--- | :--- |
+| **`@Tool` restrito à camada `application`** | Mantém `domain` em Java puro (sem dependência de Spring AI ou JPA), permitindo validar invariantes de negócio em testes unitários sem subir contexto Spring. |
+| **Memória conversacional em MySQL (`JpaChatMemoryRepository`)** | Substitui armazenamento em RAM para preservar sessões entre reinicializações da aplicação e evitar estado preso em instância única. |
+| **Cálculos financeiros em `BigDecimal` no backend** | Evita alucinação aritmética do LLM e erros de ponto flutuante em somatórios, percentuais por categoria e estornos. |
+| **Erros padronizados com `ProblemDetail` (RFC 7807)** | `GlobalExceptionHandler` devolve payloads consistentes para violações de domínio (`DomainException`) e validação de entrada. |
+| **Perfil `@Profile("demo")`** | Permite executar a aplicação e demonstrar fluxos sem depender de chamadas externas de transcrição. |
+
+---
+
+## Endpoints da API e Ferramentas de IA
+
+Documentação interativa disponível em `http://localhost:8080/swagger-ui.html` (OpenAPI 3.1 em `/v3/api-docs`).
+
+### Endpoints REST
+
+| Método | Rota | Descrição |
 | :--- | :--- | :--- |
-| **Experiência de Voz (UX)** | Gravar arquivo de áudio manual, salvar em disco e subir no Swagger | **Voz Direta em Tempo Real:** Clica no microfone e fala; a IA entende e fala de volta na hora! |
-| **Escopo Financeiro** | Apenas despesas/gastos | Suporte completo a **Receitas** (`INCOME`) e **Despesas** (`EXPENSE`) |
-| **Categorias** | 3 categorias (`GROCERIES`, `PHARMA`, `AUTO`) | 11 categorias realistas (`ALIMENTACAO`, `SAUDE`, `SALARIO`, `INVESTIMENTOS`, etc.) |
-| **Ferramentas de IA (@Tool)** | Apenas 2 (salvar e listar categoria) | **4 Ferramentas:** Registro inteligente, Balanço consolidado (`get-financial-summary`), Listagem com filtros e Estorno/Remoção (`delete-transaction`) |
-| **Memória Contextual** | Sem memória entre requisições | **Persistência no MySQL:** Histórico gravado em banco com `JpaChatMemoryRepository` |
-| **Interface de Usuário** | Nenhuma (somente endpoints) | **Dashboard Web Completo** com saldo, receitas, despesas e chat com voz |
-| **Visualização de Dados** | Sem gráficos visuais | **Gráficos Analíticos Dinâmicos:** Donut de Despesas por Categoria e Barras de Fluxo de Caixa (Chart.js) |
-| **Custo de Execução** | Exigia créditos pagos da OpenAI | **100% Gratuito:** Groq API sem custo + Web Speech nativo |
-| **Perfil Standalone/Demo** | Sem fallback offline | Perfil `@Profile("demo")` para rodar sem chaves externas em apresentações |
+| `POST` | `/api/v1/assistant/chat` | Conversa por texto com memória de sessão (`conversationId`) |
+| `POST` | `/api/v1/assistant/voice` | Recebe áudio do microfone (`multipart/form-data`), transcreve via Whisper e devolve transcrição + resposta |
+| `POST` | `/api/v1/assistant/audio` | Recebe arquivo de áudio (`m4a`, `mp3`, `wav`) e devolve resposta com headers de transcrição e sessão |
+| `POST` | `/api/v1/transactions` | Registra manualmente uma receita (`INCOME`) ou despesa (`EXPENSE`) |
+| `GET` | `/api/v1/transactions` | Lista transações com filtros opcionais por `category` e `type` |
+| `GET` | `/api/v1/transactions/summary` | Retorna total de receitas, despesas, saldo líquido e distribuição por categoria |
+| `DELETE` | `/api/v1/transactions/{id}` | Remove/estorna uma transação pelo UUID |
+
+### Ferramentas (`@Tool`) expostas ao LLM
+- `RegisterTransactionUseCase`: registra receitas e despesas validando compatibilidade entre tipo e 11 categorias (`SALARIO`, `INVESTIMENTOS`, `FREELANCE`, `ALIMENTACAO`, `MORADIA`, `TRANSPORTE`, `SAUDE`, `EDUCACAO`, `LAZER`, `OUTRAS_RECEITAS`, `OUTRAS_DESPESAS`).
+- `GetFinancialSummaryUseCase`: consolida saldo líquido, totais e distribuição por categoria.
+- `ListTransactionsUseCase`: consulta transações com filtro por categoria ou tipo.
+- `DeleteTransactionUseCase`: executa estornos verificando existência prévia do registro.
 
 ---
 
-## 4. Como Executar a Aplicação
+## Capturas da Aplicação
+
+### Dashboard Web e Gráficos Analíticos
+![Dashboard Smart Budgeting API](./docs/prints/01-dashboard.png)
+
+### Documentação Interativa (OpenAPI 3.1 / Swagger UI)
+![Swagger UI Smart Budgeting API](./docs/prints/02-swagger-ui.png)
+
+---
+
+## Stack Técnica
+
+- **Linguagem & Framework:** Java 25 (LTS), Spring Boot 4.0.5, Gradle 9.4
+- **IA & Orquestração:** Spring AI 2.0.0-M4 (`ChatClient`, `TranscriptionModel`, `MessageChatMemoryAdvisor`, `@Tool`), Groq Cloud API (`openai/gpt-oss-120b` e `whisper-large-v3`)
+- **Persistência (RDBMS):** MySQL 9.6 (Docker Compose), Spring Data JPA / Hibernate
+- **Contratos & Frontend:** SpringDoc OpenAPI 3 / Swagger UI, HTML/CSS/JS modular com Chart.js e `MediaRecorder`
+- **Testes:** JUnit 5, Mockito e Spring Boot Test
+
+---
+
+## Como Executar Localmente
 
 ### Pré-requisitos
-* **Java 25** instalado
-* **Docker** e **Docker Compose** instalados
-* **Chave Gratuita da Groq:** Gere sua chave em [console.groq.com/keys](https://console.groq.com/keys) (gratuito, sem cartão de crédito).
+- **Java 25**
+- **Docker** e **Docker Compose**
+- Chave gratuita da Groq em [console.groq.com/keys](https://console.groq.com/keys)
 
-### Passo 1: Subir o banco de dados MySQL
+### 1. Subir o MySQL
 ```bash
 docker compose up -d
 ```
-> O MySQL será iniciado na porta `3307` com o banco `transaction`.
+O container expõe o banco `transaction` na porta `3307`.
 
-### Passo 2: Configurar a Chave no arquivo `.env`
-Copie o modelo de configuração para o seu arquivo `.env`:
+### 2. Configurar variáveis de ambiente
 ```bash
 cp .env.example .env
+# PowerShell: Copy-Item .env.example .env
 ```
-*(No Windows PowerShell: `Copy-Item .env.example .env`)*
+Preencha `GROQ_API_KEY` no arquivo `.env` (o modelo padrão é `openai/gpt-oss-120b`, configurável via `AI_CHAT_MODEL`).
 
-Abra o arquivo `.env` e cole sua chave:
-```env
-GROQ_API_KEY=gsk_sua_chave_aqui
-```
-*(Alternativamente, você também pode exportar como variável de ambiente no terminal: `$env:GROQ_API_KEY="gsk_..."`).*
+### 3. Iniciar a aplicação
+```bash
+# Linux / macOS
+./gradlew bootRun
 
-### Passo 3: Executar a aplicação
-No Windows:
-```powershell
+# Windows PowerShell
 .\gradlew.bat bootRun
 ```
+*(Para execução em modo demonstração com transcrição simulada: `./gradlew bootRun --args="--spring.profiles.active=demo"`.)*
 
-No Linux/macOS:
-```bash
-./gradlew bootRun
-```
-
----
-
-## 5. Como Testar o Fluxo Principal
-
-### Opção A: Pela Interface Web com Voz Direta (Recomendado)
-Acesse no seu navegador: **[http://localhost:8080](http://localhost:8080)**
-
-1. Clique no botão circular de **Microfone** (🎙️).
-2. Diga: *"Recebi 5000 reais do meu salário hoje."*
-3. A IA transcreverá sua fala instantaneamente via Whisper, chamará a ferramenta de registro no banco e exibirá a confirmação na tela!
-4. O saldo, a tabela de transações e os gráficos analíticos na tela serão atualizados automaticamente para R$ 5.000,00.
-5. Em seguida, clique no microfone e diga: *"Gastei 150 reais no supermercado comprando mantimentos. Quanto me resta de saldo?"*
-6. A IA responderá usando o contexto da memória e informará seu novo saldo de R$ 4.850,00!
-
----
-
-### Opção B: Pelo Swagger UI
-Acesse: **[http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)**
-* Explore e execute tanto os endpoints REST convencionais (`/api/v1/transactions`) quanto os inteligentes (`/api/v1/assistant/chat`).
-
----
-
-### Opção C: Testando via cURL (Terminal)
+### 4. Testar via interface ou `curl`
+- Dashboard Web: `http://localhost:8080`
+- Swagger UI: `http://localhost:8080/swagger-ui.html`
 
 ```bash
 curl -X POST "http://localhost:8080/api/v1/assistant/chat" \
   -H "Content-Type: application/json" \
   -d '{
     "message": "Paguei 200 reais na conta de luz e internet.",
-    "conversationId": "minha-sessao-1"
+    "conversationId": "sessao-local-1"
   }'
 ```
 
 ---
 
-### Opção D: Executar os Testes Automatizados
+## Testes Automatizados
+
 ```bash
 ./gradlew test
+# Windows: .\gradlew.bat test
 ```
-> Todos os testes unitários de domínio e casos de uso rodam isoladamente, validando as invariantes de negócio sem depender de rede externa.
+
+A suíte executa **11 testes unitários** de forma isolada (sem rede externa nem MySQL):
+- **`TransactionTest` (6 testes):** criação de receitas e despesas válidas, rejeição de valor zero/negativo, descrição vazia/nula, validação de incompatibilidade entre `Category` e `TransactionType`, e reconstituição de entidade existente.
+- **`ApplicationUseCasesTest` (5 testes com Mockito):** registro de transação, cálculo de balanço e distribuição por categoria, filtragem por categoria, remoção bem-sucedida e lançamento de `DomainException` ao tentar remover ID inexistente.
 
 ---
 
-## 6. O que Aprendi Durante o Desafio
+## Próximos Passos
 
-* **Arquitetura Limpa com IA:** Como manter o modelo de domínio 100% puro (Java puro), posicionando anotações como `@Tool` estritamente na camada de aplicação (casos de uso).
-* **Experiência de Voz Fluida (Voice UX):** Como eliminar o atrito de arquivos de áudio manuais, integrando captura e síntese de voz nativas em tempo real no frontend com backend Spring AI.
-* **Persistência de Memória de Chat:** Como desacoplar o armazenamento de contexto da memória volátil (RAM), implementando `ChatMemoryRepository` com Spring Data JPA para persistência durável no MySQL.
-* **Tool Calling na Prática:** O LLM atua como um planejador e orquestrador de chamadas, enquanto o código determinístico em Java executa as validações, cálculos e regras de banco.
+- Consultas e filtros temporais em linguagem natural (por mês, semana e período customizado) com série temporal no dashboard.
+- Autenticação com Spring Security + JWT e isolamento multiusuário.
+- Testes de integração com Testcontainers (MySQL) validando persistência JPA e endpoints HTTP.
+- Importação de extratos `.CSV`/`.OFX` e exportação de relatórios.
 
 ---
 
-## 7. Roadmap e Possíveis Melhorias Futuras
+## Contexto e Licença
 
-O projeto foi construído sobre uma base sólida de **Clean Architecture**, permitindo evoluções modulares sem acoplamento. Abaixo estão as principais melhorias mapeadas para futuras versões:
+Projeto evoluído a partir do módulo `05-spring-ai` da trilha Java com Inteligência Artificial (DIO), expandido com Clean Architecture/DDD, suporte a receitas/despesas, 4 ferramentas `@Tool`, memória persistente em MySQL, dashboard analítico e integração gratuita via Groq.
 
-### ⏳ 1. Dimensão Temporal e Inteligência Cronológica (Foco Prioritário)
-* **Filtros e Consultas por Período em Linguagem Natural:**
-  * Capacidade da IA compreender e filtrar períodos temporais automaticamente (*"Quanto gastei com alimentação no mês passado?"*, *"Qual foi meu saldo em outubro?"*, *"Compare os gastos desta semana com a anterior"*).
-* **Lançamentos Retroativos e Agendamento Futuro:**
-  * Suporte a datas customizadas na fala/texto (*"Paguei o condomínio no dia 05"* ou *"Agende o pagamento da internet para o dia 20"*).
-* **Gráficos de Linha Temporal (Time-Series Analytics):**
-  * Adicionar ao dashboard um gráfico de linha interativo exibindo a evolução diária do saldo e a trajetória de gastos ao longo dos meses.
-* **Transações Recorrentes e Compras Parceladas:**
-  * Gestão de despesas e receitas fixas automáticas (salário mensal, assinaturas de streaming, aluguel) e controle de parcelamentos (ex.: *12x no cartão de crédito com baixa mensal*).
-* **Orçamentos Mensais com Avisos Preventivos:**
-  * Definição de tetos mensais por categoria (*"Limitar gastos com restaurantes a R$ 600 neste mês"*), com a IA emitindo alertas quando o consumo atingir 80% da meta.
-* **Projeção de Saldo com IA:**
-  * Modelagem preditiva temporal estimando o saldo provável no encerramento do mês com base na média diária de consumo.
-
-### 🔐 2. Segurança e Multi-usuário (Multi-tenancy)
-* Implementação de autenticação e autorização via **Spring Security** com tokens **JWT**.
-* Isolamento completo de dados por usuário, permitindo múltiplos perfis financeiros (pessoal, familiar ou pequenos negócios).
-
-### 📄 3. Exportação e Conciliação Financeira
-* Exportação de relatórios analíticos periódicos em **PDF** e planilhas **CSV/Excel** para conciliação bancária e declaração de imposto de renda.
-* Importação inteligente de extratos via arquivo `.OFX` ou `.CSV` com categorização automatizada via IA.
-
-### 📲 4. Omnichannel e Notificações Externas
-* Integração do assistente com canais de mensageria como **Telegram Bot** ou **WhatsApp**, permitindo registrar despesas enviando um simples áudio de WhatsApp na hora da compra.
-
+Distribuído sob a licença MIT — veja [LICENSE](./LICENSE).
